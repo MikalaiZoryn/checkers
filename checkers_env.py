@@ -31,19 +31,26 @@ BLACK = 2
 KING_ADD = 2
 
 SQUARE_SIZE = 80  # px for pygame
+HEADER_SIZE = 25
 FPS = 30
 
-Move = namedtuple("Move", ["frm", "to", "captures"])  # captures = list of positions captured
+# captures = list of positions captured
+Move = namedtuple("Move", ["frm", "to", "captures"])
 
 # ---- Utility functions ----
+
+
 def in_bounds(r, c):
     return 0 <= r < BOARD_SIZE and 0 <= c < BOARD_SIZE
+
 
 def opponent(player):
     return BLACK if player == WHITE else WHITE
 
+
 def is_king(piece_value):
     return piece_value in (WHITE + KING_ADD, BLACK + KING_ADD)
+
 
 def base_color(piece_value):
     """Return WHITE or BLACK for piece_value, or 0 for empty"""
@@ -54,6 +61,8 @@ def base_color(piece_value):
     return BLACK
 
 # ---- Game Logic / Environment ----
+
+
 class CheckersEnv:
     def __init__(self):
         self.reset()
@@ -74,7 +83,8 @@ class CheckersEnv:
             for c in range(BOARD_SIZE):
                 if (r + c) % 2 == 1:
                     self.board[r, c] = WHITE
-        self.current_player = WHITE  # white moves "down" (toward decreasing row or increasing? we'll define)
+        # white moves "down" (toward decreasing row or increasing? we'll define)
+        self.current_player = WHITE
         self.winner = None
         self.last_move = None
         self.move_count = 0
@@ -90,8 +100,10 @@ class CheckersEnv:
         """
         p_white = (self.board == WHITE) | (self.board == WHITE + KING_ADD)
         p_black = (self.board == BLACK) | (self.board == BLACK + KING_ADD)
-        p_king = (self.board == WHITE + KING_ADD) | (self.board == BLACK + KING_ADD)
-        state = np.stack([p_white.astype(np.int8), p_black.astype(np.int8), p_king.astype(np.int8)])
+        p_king = (self.board == WHITE +
+                  KING_ADD) | (self.board == BLACK + KING_ADD)
+        state = np.stack([p_white.astype(np.int8), p_black.astype(
+            np.int8), p_king.astype(np.int8)])
         return state
 
     def clone_board(self):
@@ -126,14 +138,16 @@ class CheckersEnv:
                     continue
 
                 piece_is_king = is_king(pv)
-                directions = all_dirs if piece_is_king else (dirs_white if player == WHITE else dirs_black)
+                directions = all_dirs if piece_is_king else (
+                    dirs_white if player == WHITE else dirs_black)
 
                 # check captures (DFS for multi-jumps)
                 def find_captures_from(brd, start_r, start_c, path_captures, visited):
                     found = []
                     pv_local = int(brd[start_r, start_c])
                     piece_king_local = is_king(pv_local)
-                    directions_local = all_dirs if piece_king_local else (dirs_white if base_color(pv_local) == WHITE else dirs_black)
+                    directions_local = all_dirs if piece_king_local else (
+                        dirs_white if base_color(pv_local) == WHITE else dirs_black)
                     any_jump = False
                     for dr, dc in directions_local:
                         mid_r, mid_c = start_r + dr, start_c + dc
@@ -146,7 +160,8 @@ class CheckersEnv:
                             # perform jump on a copied board to allow multi-jumps
                             any_jump = True
                             new_board = brd.copy()
-                            new_board[land_r, land_c] = new_board[start_r, start_c]
+                            new_board[land_r,
+                                      land_c] = new_board[start_r, start_c]
                             new_board[start_r, start_c] = EMPTY
                             new_board[mid_r, mid_c] = EMPTY
                             # crown if needed (kinging)
@@ -155,12 +170,14 @@ class CheckersEnv:
                             if base_color(new_board[land_r, land_c]) == BLACK and land_r == BOARD_SIZE - 1:
                                 new_board[land_r, land_c] = BLACK + KING_ADD
                             # continue searching from landing square
-                            further = find_captures_from(new_board, land_r, land_c, path_captures + [(mid_r, mid_c)], visited)
+                            further = find_captures_from(
+                                new_board, land_r, land_c, path_captures + [(mid_r, mid_c)], visited)
                             if further:
                                 for move in further:
                                     found.append(move)
                             else:
-                                found.append(Move((r, c), (land_r, land_c), path_captures + [(mid_r, mid_c)]))
+                                found.append(
+                                    Move((r, c), (land_r, land_c), path_captures + [(mid_r, mid_c)]))
                     return found
 
                 # gather captures for this piece
@@ -225,7 +242,8 @@ class CheckersEnv:
             done = True
             # winner is previous player
             self.winner = opponent(self.current_player)
-            reward = 1 if self.winner == WHITE else -1  # positive for white, negative for black
+            # positive for white, negative for black
+            reward = 1 if self.winner == WHITE else -1
         # optionally implement draw rule (move_count > some threshold)
         if self.move_count > 400:
             done = True
@@ -260,14 +278,18 @@ class CheckersEnv:
                 row.append(mapping[int(self.board[r, c])])
             rows.append(" ".join(row))
         print("\n".join(rows))
-        print(f"Player to move: {'WHITE' if self.current_player == WHITE else 'BLACK'}")
+        print(
+            f"Player to move: {'WHITE' if self.current_player == WHITE else 'BLACK'}")
 
 # ---- Simple Pygame GUI ----
+
+
 class CheckersGUI:
     def __init__(self, env: CheckersEnv):
         pygame.init()
         self.env = env
-        self.screen = pygame.display.set_mode((BOARD_SIZE * SQUARE_SIZE, BOARD_SIZE * SQUARE_SIZE))
+        self.screen = pygame.display.set_mode(
+            (BOARD_SIZE * SQUARE_SIZE, BOARD_SIZE * SQUARE_SIZE + HEADER_SIZE))
         pygame.display.set_caption("Checkers - Basic")
         self.clock = pygame.time.Clock()
         self.selected = None
@@ -277,17 +299,18 @@ class CheckersGUI:
     def coord_to_rc(self, pos):
         x, y = pos
         c = x // SQUARE_SIZE
-        r = y // SQUARE_SIZE
+        r = (y - HEADER_SIZE) // SQUARE_SIZE
         return r, c
 
     def rc_to_center(self, r, c):
-        return (c * SQUARE_SIZE + SQUARE_SIZE // 2, r * SQUARE_SIZE + SQUARE_SIZE // 2)
+        return (c * SQUARE_SIZE + SQUARE_SIZE // 2, HEADER_SIZE + r * SQUARE_SIZE + SQUARE_SIZE // 2)
 
     def draw_board(self):
         for r in range(BOARD_SIZE):
             for c in range(BOARD_SIZE):
                 color = (234, 235, 208) if (r + c) % 2 == 0 else (119, 149, 86)
-                pygame.draw.rect(self.screen, color, (c * SQUARE_SIZE, r * SQUARE_SIZE, SQUARE_SIZE, SQUARE_SIZE))
+                pygame.draw.rect(
+                    self.screen, color, (c * SQUARE_SIZE, r * SQUARE_SIZE + HEADER_SIZE, SQUARE_SIZE, SQUARE_SIZE))
 
     def draw_pieces(self):
         for r in range(BOARD_SIZE):
@@ -322,7 +345,8 @@ class CheckersGUI:
         # highlight selected
         if self.selected:
             sr, sc = self.selected
-            pygame.draw.rect(self.screen, (255, 0, 0), (sc * SQUARE_SIZE, sr * SQUARE_SIZE, SQUARE_SIZE, SQUARE_SIZE), 4)
+            pygame.draw.rect(self.screen, (255, 0, 0), (sc * SQUARE_SIZE,
+                             HEADER_SIZE + sr * SQUARE_SIZE, SQUARE_SIZE, SQUARE_SIZE), 4)
 
     def handle_click(self, pos):
         r, c = self.coord_to_rc(pos)
@@ -333,7 +357,8 @@ class CheckersGUI:
         if self.selected is None:
             if pv != EMPTY and base_color(pv) == self.env.current_player:
                 self.selected = (r, c)
-                self.legal_moves = [m for m in self.env.get_legal_moves() if m.frm == self.selected]
+                self.legal_moves = [
+                    m for m in self.env.get_legal_moves() if m.frm == self.selected]
         else:
             # check if clicked on one of legal destinations
             chosen = None
@@ -351,20 +376,21 @@ class CheckersGUI:
                 # change selection if click on own piece
                 if pv != EMPTY and base_color(pv) == self.env.current_player:
                     self.selected = (r, c)
-                    self.legal_moves = [m for m in self.env.get_legal_moves() if m.frm == self.selected]
+                    self.legal_moves = [
+                        m for m in self.env.get_legal_moves() if m.frm == self.selected]
                 else:
                     # clear selection
                     self.selected = None
                     self.legal_moves = []
 
     def render(self):
-        self.screen.fill((0, 0, 0))
+        self.screen.fill((255, 255, 255))
         self.draw_board()
-        self.highlight_moves()
         self.draw_pieces()
+        self.highlight_moves()
         # show status
         status = f"To move: {'WHITE' if self.env.current_player == WHITE else 'BLACK'}"
-        surf = self.font.render(status, True, (255, 255, 255))
+        surf = self.font.render(status, True, (0, 0, 0))
         self.screen.blit(surf, (5, 5))
         pygame.display.flip()
 
@@ -385,9 +411,11 @@ class CheckersGUI:
             self.render()
             if self.env.winner is not None:
                 # show winner for a short time then stop
-                print("Game over. Winner:", "WHITE" if self.env.winner == WHITE else "BLACK")
+                print("Game over. Winner:",
+                      "WHITE" if self.env.winner == WHITE else "BLACK")
                 # continue to display until window closed
         pygame.quit()
+
 
 # ---- If run as a script: launch GUI ----
 if __name__ == "__main__":
